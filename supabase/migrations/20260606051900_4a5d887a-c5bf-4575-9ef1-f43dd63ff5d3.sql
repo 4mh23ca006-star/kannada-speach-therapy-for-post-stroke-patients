@@ -1,0 +1,5 @@
+ALTER TABLE public.speech_attempts
+  ADD COLUMN IF NOT EXISTS word_diff JSONB,
+  ADD COLUMN IF NOT EXISTS grammar_issues JSONB,
+  ADD COLUMN IF NOT EXISTS composite_score INTEGER,
+  ADD COLUMN IF NOT EXISTS band TEXT;

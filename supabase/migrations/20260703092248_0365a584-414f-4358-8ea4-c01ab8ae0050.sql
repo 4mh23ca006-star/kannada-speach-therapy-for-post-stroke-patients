@@ -1,0 +1,1 @@
+GRANT SELECT ON public.therapist_directory TO authenticated, anon;

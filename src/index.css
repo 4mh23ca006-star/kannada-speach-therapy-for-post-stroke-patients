@@ -1,0 +1,324 @@
+@import url('https://fonts.googleapis.com/css2?family=Baloo+Tamma+2:wght@400;500;600;700;800&family=DM+Sans:wght@400;500;600;700&family=Noto+Sans+Kannada:wght@400;500;600;700;800&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  /* Default = doctor-light (used pre-login & for therapists by default) */
+  :root,
+  [data-theme="doctor-light"] {
+    --background: 30 50% 98%;
+    --foreground: 195 30% 15%;
+
+    --card: 30 40% 97%;
+    --card-foreground: 195 30% 15%;
+
+    --popover: 0 0% 100%;
+    --popover-foreground: 195 30% 15%;
+
+    --primary: 174 60% 40%;
+    --primary-foreground: 0 0% 100%;
+
+    --secondary: 24 80% 92%;
+    --secondary-foreground: 195 30% 15%;
+
+    --muted: 30 20% 94%;
+    --muted-foreground: 195 10% 45%;
+
+    --accent: 18 85% 65%;
+    --accent-foreground: 0 0% 100%;
+
+    --destructive: 0 72% 55%;
+    --destructive-foreground: 0 0% 100%;
+
+    --border: 30 20% 88%;
+    --input: 30 20% 88%;
+    --ring: 174 60% 40%;
+
+    --radius: 0.75rem;
+
+    --success: 152 55% 45%;
+    --success-foreground: 0 0% 100%;
+    --warning: 38 92% 55%;
+    --warning-foreground: 30 50% 10%;
+
+    --sidebar-background: 174 35% 95%;
+    --sidebar-foreground: 195 30% 15%;
+    --sidebar-primary: 174 60% 40%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 174 30% 90%;
+    --sidebar-accent-foreground: 195 30% 15%;
+    --sidebar-border: 174 20% 85%;
+    --sidebar-ring: 174 60% 40%;
+
+    --font-heading: 'Baloo Tamma 2', 'Noto Sans Kannada', sans-serif;
+    --font-body: 'Noto Sans Kannada', 'DM Sans', sans-serif;
+
+    --gradient-primary: linear-gradient(135deg, hsl(174 60% 40%), hsl(174 50% 55%));
+    --gradient-warm: linear-gradient(135deg, hsl(18 85% 65%), hsl(24 80% 70%));
+    --gradient-hero: linear-gradient(135deg, hsl(174 60% 40%), hsl(174 45% 50%), hsl(18 70% 60%));
+    --shadow-soft: 0 4px 20px -4px hsl(174 60% 40% / 0.15);
+    --shadow-warm: 0 4px 20px -4px hsl(18 85% 65% / 0.2);
+  }
+
+  /* === Antigravity theme: deep navy + electric violet, glass-first === */
+  [data-theme="antigravity"] {
+    --background: 232 47% 7%;
+    --foreground: 220 30% 96%;
+    --card: 232 40% 11%;
+    --card-foreground: 220 30% 96%;
+    --popover: 232 45% 9%;
+    --popover-foreground: 220 30% 96%;
+    --primary: 258 90% 66%;
+    --primary-foreground: 232 47% 7%;
+    --secondary: 232 35% 16%;
+    --secondary-foreground: 220 30% 96%;
+    --muted: 232 30% 14%;
+    --muted-foreground: 220 15% 65%;
+    --accent: 192 95% 60%;
+    --accent-foreground: 232 47% 7%;
+    --destructive: 350 85% 60%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 232 30% 20%;
+    --input: 232 30% 18%;
+    --ring: 258 90% 66%;
+    --success: 152 70% 50%;
+    --success-foreground: 232 47% 7%;
+    --warning: 38 95% 60%;
+    --warning-foreground: 232 47% 7%;
+    --sidebar-background: 232 50% 8%;
+    --sidebar-foreground: 220 40% 96%;
+    --sidebar-primary: 258 90% 70%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 258 60% 22%;
+    --sidebar-accent-foreground: 0 0% 100%;
+    --sidebar-border: 232 30% 22%;
+    --sidebar-ring: 258 90% 66%;
+    --gradient-primary: linear-gradient(135deg, hsl(258 90% 66%), hsl(280 85% 60%));
+    --gradient-warm: linear-gradient(135deg, hsl(192 95% 60%), hsl(258 90% 66%));
+    --gradient-hero: linear-gradient(135deg, hsl(258 90% 66%) 0%, hsl(232 80% 50%) 50%, hsl(192 95% 60%) 100%);
+    --shadow-soft: 0 8px 32px -8px hsl(258 90% 66% / 0.35);
+    --shadow-warm: 0 8px 32px -8px hsl(192 95% 60% / 0.35);
+  }
+
+  /* === Patient theme: calming sky blue === */
+  [data-theme="patient-sky"] {
+    --background: 205 80% 96%;
+    --foreground: 215 40% 18%;
+    --card: 0 0% 100%;
+    --card-foreground: 215 40% 18%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 215 40% 18%;
+    --primary: 205 75% 45%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 200 70% 90%;
+    --secondary-foreground: 215 40% 18%;
+    --muted: 205 40% 92%;
+    --muted-foreground: 215 15% 45%;
+    --accent: 195 80% 55%;
+    --accent-foreground: 0 0% 100%;
+    --destructive: 0 72% 55%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 205 40% 85%;
+    --input: 205 40% 85%;
+    --ring: 205 75% 45%;
+    --success: 152 55% 45%;
+    --success-foreground: 0 0% 100%;
+    --warning: 38 92% 55%;
+    --warning-foreground: 30 50% 10%;
+    --sidebar-background: 210 70% 22%;
+    --sidebar-foreground: 0 0% 100%;
+    --sidebar-primary: 195 90% 70%;
+    --sidebar-primary-foreground: 215 50% 12%;
+    --sidebar-accent: 210 60% 32%;
+    --sidebar-accent-foreground: 0 0% 100%;
+    --sidebar-border: 210 50% 30%;
+    --sidebar-ring: 195 90% 70%;
+    --gradient-primary: linear-gradient(135deg, hsl(205 75% 45%), hsl(195 80% 55%));
+    --gradient-warm: linear-gradient(135deg, hsl(195 80% 55%), hsl(210 75% 65%));
+    --gradient-hero: linear-gradient(135deg, hsl(205 75% 45%), hsl(195 75% 55%), hsl(180 60% 60%));
+    --shadow-soft: 0 4px 20px -4px hsl(205 75% 45% / 0.15);
+    --shadow-warm: 0 4px 20px -4px hsl(195 80% 55% / 0.2);
+  }
+
+  /* === Doctor theme: sepia / warm parchment === */
+  [data-theme="doctor-sepia"] {
+    --background: 36 40% 94%;
+    --foreground: 28 35% 18%;
+    --card: 36 50% 97%;
+    --card-foreground: 28 35% 18%;
+    --popover: 36 50% 97%;
+    --popover-foreground: 28 35% 18%;
+    --primary: 26 60% 38%;
+    --primary-foreground: 36 40% 96%;
+    --secondary: 32 35% 88%;
+    --secondary-foreground: 28 35% 18%;
+    --muted: 34 25% 90%;
+    --muted-foreground: 28 20% 40%;
+    --accent: 18 65% 50%;
+    --accent-foreground: 36 40% 96%;
+    --destructive: 0 62% 45%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 32 25% 80%;
+    --input: 32 25% 80%;
+    --ring: 26 60% 38%;
+    --success: 95 40% 38%;
+    --success-foreground: 0 0% 100%;
+    --warning: 35 80% 45%;
+    --warning-foreground: 30 50% 10%;
+    --sidebar-background: 34 35% 90%;
+    --sidebar-foreground: 28 35% 18%;
+    --sidebar-primary: 26 60% 38%;
+    --sidebar-primary-foreground: 36 40% 96%;
+    --sidebar-accent: 32 30% 86%;
+    --sidebar-accent-foreground: 28 35% 18%;
+    --sidebar-border: 32 25% 78%;
+    --sidebar-ring: 26 60% 38%;
+    --gradient-primary: linear-gradient(135deg, hsl(26 60% 38%), hsl(18 65% 50%));
+    --gradient-warm: linear-gradient(135deg, hsl(18 65% 50%), hsl(32 60% 55%));
+    --gradient-hero: linear-gradient(135deg, hsl(26 60% 38%), hsl(18 65% 50%), hsl(35 70% 60%));
+    --shadow-soft: 0 4px 20px -4px hsl(26 60% 38% / 0.15);
+    --shadow-warm: 0 4px 20px -4px hsl(18 65% 50% / 0.2);
+  }
+
+  .dark {
+    --background: 195 30% 8%;
+    --foreground: 30 20% 94%;
+    --card: 195 25% 12%;
+    --card-foreground: 30 20% 94%;
+    --popover: 195 25% 12%;
+    --popover-foreground: 30 20% 94%;
+    --primary: 174 55% 45%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 24 40% 20%;
+    --secondary-foreground: 30 20% 94%;
+    --muted: 195 20% 18%;
+    --muted-foreground: 195 10% 55%;
+    --accent: 18 75% 55%;
+    --accent-foreground: 0 0% 100%;
+    --destructive: 0 62% 40%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 195 20% 20%;
+    --input: 195 20% 20%;
+    --ring: 174 55% 45%;
+    --sidebar-background: 195 25% 10%;
+    --sidebar-foreground: 30 20% 94%;
+    --sidebar-primary: 174 55% 45%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 195 20% 16%;
+    --sidebar-accent-foreground: 30 20% 94%;
+    --sidebar-border: 195 20% 16%;
+    --sidebar-ring: 174 55% 45%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  body {
+    @apply bg-background text-foreground;
+    font-family: var(--font-body);
+  }
+
+  h1, h2, h3, h4, h5, h6 {
+    font-family: var(--font-heading);
+  }
+}
+
+@layer components {
+  .kannada-text {
+    font-size: clamp(3rem, 12vw, 8.75rem);
+    line-height: 1.1;
+    font-weight: 700;
+    color: hsl(var(--primary));
+  }
+
+  .score-circle {
+    @apply inline-flex items-center justify-center rounded-full text-2xl font-bold;
+    width: 80px;
+    height: 80px;
+  }
+
+  .score-green {
+    background: hsl(var(--success) / 0.15);
+    color: hsl(var(--success));
+    border: 3px solid hsl(var(--success));
+  }
+
+  .score-amber {
+    background: hsl(var(--warning) / 0.15);
+    color: hsl(var(--warning));
+    border: 3px solid hsl(var(--warning));
+  }
+
+  .score-red {
+    background: hsl(var(--destructive) / 0.15);
+    color: hsl(var(--destructive));
+    border: 3px solid hsl(var(--destructive));
+  }
+
+  .card-hover {
+    @apply transition-all duration-300;
+  }
+  .card-hover:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-soft);
+  }
+
+  /* ===== Antigravity glass utilities ===== */
+  .glass-card {
+    background: linear-gradient(135deg, hsl(var(--card) / 0.92), hsl(var(--card) / 0.78));
+    backdrop-filter: blur(20px) saturate(140%);
+    -webkit-backdrop-filter: blur(20px) saturate(140%);
+    border: 1px solid hsl(var(--border) / 0.8);
+    color: hsl(var(--card-foreground));
+    box-shadow:
+      0 1px 0 0 hsl(0 0% 100% / 0.04) inset,
+      0 20px 50px -20px hsl(0 0% 0% / 0.4);
+    border-radius: 1rem;
+    transition: transform .25s ease, box-shadow .25s ease, border-color .25s ease;
+  }
+  [data-theme="antigravity"] .glass-card {
+    background: linear-gradient(135deg, hsl(var(--card) / 0.85), hsl(var(--card) / 0.55));
+    border-color: hsl(var(--border) / 0.7);
+  }
+  .glass-card:hover {
+    transform: translateY(-2px);
+    border-color: hsl(var(--primary) / 0.5);
+    box-shadow:
+      0 1px 0 0 hsl(0 0% 100% / 0.08) inset,
+      0 24px 60px -20px hsl(var(--primary) / 0.35);
+  }
+  .glass-accent {
+    background: linear-gradient(135deg, hsl(var(--primary) / 0.18), hsl(var(--accent) / 0.12));
+    border: 1px solid hsl(var(--primary) / 0.3);
+  }
+  .metric-number {
+    font-family: var(--font-heading);
+    font-weight: 800;
+    font-size: clamp(2.25rem, 4vw, 3.25rem);
+    line-height: 1;
+    letter-spacing: -0.03em;
+    color: hsl(var(--primary));
+    background: var(--gradient-primary);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+  [data-theme="patient-sky"] .metric-number,
+  [data-theme="doctor-light"] .metric-number,
+  [data-theme="doctor-sepia"] .metric-number {
+    -webkit-text-fill-color: hsl(var(--primary));
+    background: none;
+  }
+  .ambient-bg {
+    background:
+      radial-gradient(60% 50% at 15% 10%, hsl(var(--primary) / 0.18), transparent 60%),
+      radial-gradient(50% 40% at 90% 20%, hsl(var(--accent) / 0.14), transparent 60%),
+      radial-gradient(70% 60% at 50% 100%, hsl(280 85% 60% / 0.12), transparent 60%),
+      hsl(var(--background));
+  }
+}

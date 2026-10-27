@@ -1,0 +1,9 @@
+node_modules
+.venv
+venv
+dist
+.git
+.env
+.env.local
+*.log
+KannadaLettersRecognition_MachineLearning.zip

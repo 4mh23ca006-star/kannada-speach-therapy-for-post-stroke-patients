@@ -1,0 +1,62 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+node_modules
+dist
+dist-ssr
+*.local
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# Environment / secrets
+.env
+.env.*
+!.env.example
+
+# Python virtual environments
+.venv
+venv
+vowel-service/venv
+
+# Large binary / ML model files
+*.zip
+
+# Local database fallback (may contain user data)
+server/local_users.json
+
+# TypeScript build info
+*.tsbuildinfo
+
+# Bun lock (keep package-lock.json instead)
+bun.lockb
+bun.lock
+
+# Python compiled files
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# ML model & dataset binary files (large, not needed on GitHub)
+*.joblib
+*.npz
+*.pkl
+*.h5
+
+# Kannada vowel training dataset WAV files (large binary dataset)
+src/components/vowel-service/KanDataSet/

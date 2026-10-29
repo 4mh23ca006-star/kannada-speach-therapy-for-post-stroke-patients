@@ -760,21 +760,30 @@ async function ensurePythonVowelService() {
     }
   } catch {}
 
-  console.log("║   Vowel AI:   Starting Python service on :8000... ║");
   const projectRootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
   const vowelDir = path.resolve(projectRootDir, "src/components/vowel-service");
   const venvWin = path.join(projectRootDir, ".venv", "Scripts", "python.exe");
   const venvLinux = path.join(projectRootDir, ".venv", "bin", "python");
   const optVenv = "/opt/venv/bin/python";
-  let pythonBin = "python3";
+
+  let pythonBin: string | null = null;
   if (fs.existsSync(venvWin)) pythonBin = venvWin;
   else if (fs.existsSync(venvLinux)) pythonBin = venvLinux;
   else if (fs.existsSync(optVenv)) pythonBin = optVenv;
 
+  if (!pythonBin || !fs.existsSync(vowelDir)) {
+    console.log("║   Vowel AI:   Using browser acoustic formant engine (built-in).  ║");
+    return;
+  }
+
+  console.log("║   Vowel AI:   Starting Python service on :8000... ║");
   try {
     const pyProcess = spawn(pythonBin, ["-m", "uvicorn", "app:app", "--host", "127.0.0.1", "--port", "8000"], {
       cwd: vowelDir,
-      stdio: "inherit",
+      stdio: "ignore",
+    });
+    pyProcess.on("error", (err) => {
+      console.warn("⚠️ Vowel AI background service skipped:", err.message);
     });
     pyProcess.unref();
   } catch (err: any) {

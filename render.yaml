@@ -1,9 +1,10 @@
 services:
   - type: web
     name: kannada-speak-aid
-    runtime: docker
-    dockerfilePath: ./Dockerfile
+    runtime: node
     plan: free
+    buildCommand: npm install && npm run build
+    startCommand: npm run server:start
     healthCheckPath: /health
     envVars:
       - key: NODE_ENV

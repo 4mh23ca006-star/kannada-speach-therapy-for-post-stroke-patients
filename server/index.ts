@@ -16,8 +16,15 @@ dotenv.config();
 // Ensure SQLite database & tables are initialized immediately on boot
 initSqliteDatabase();
 
+process.on("uncaughtException", (err) => {
+  console.error("⚠️ Process caught uncaughtException:", err.message);
+});
+process.on("unhandledRejection", (reason: any) => {
+  console.error("⚠️ Process caught unhandledRejection:", reason?.message || reason);
+});
+
 const app = express();
-const PORT = process.env.PORT || 3001;
+const PORT = parseInt(process.env.PORT || "3001", 10);
 const JWT_SECRET =
   process.env.JWT_SECRET || "kannada-speak-aid-prod-secret-9b2f6c8e1a4d7e0f2b5a8c1d3e7f9a2b";
 
@@ -161,7 +168,7 @@ function canAccessPatient(patientId: string, userId: string, role: Role): boolea
 // ─────────────────────────────────────────────────────────
 // Health check
 // ─────────────────────────────────────────────────────────
-app.get("/health", (_req: Request, res: Response) => {
+app.all("/health", (_req: Request, res: Response) => {
   const countRow: any = sqlite.prepare("SELECT COUNT(*) as cnt FROM users").get();
   res.json({
     status: "ok",
@@ -808,7 +815,7 @@ if (fs.existsSync(distPath)) {
 // ─────────────────────────────────────────────────────────
 // Start server
 // ─────────────────────────────────────────────────────────
-app.listen(PORT, async () => {
+app.listen(PORT, "0.0.0.0", async () => {
   await ensurePythonVowelService();
   console.log("");
   console.log("╔═══════════════════════════════════════════════════════════════╗");

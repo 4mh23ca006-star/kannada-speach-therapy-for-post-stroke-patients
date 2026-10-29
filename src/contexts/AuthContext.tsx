@@ -44,10 +44,19 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-const API_BASE =
-  import.meta.env.VITE_SUPABASE_URL ||
-  (typeof window !== "undefined" ? window.location.origin : "");
 const AUTH_RETRY_DELAYS_MS = [0, 400, 900];
+
+export function getApiBase(): string {
+  const envUrl = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim();
+  // Only use envUrl if it's explicitly set to an external remote server (not localhost)
+  if (envUrl && !envUrl.includes("localhost") && !envUrl.includes("127.0.0.1")) {
+    return envUrl.replace(/\/+$/, "");
+  }
+  if (typeof window !== "undefined" && window.location?.origin) {
+    return window.location.origin;
+  }
+  return "";
+}
 
 function saveSession(session: StoredSession) {
   localStorage.setItem(SESSION_KEY, JSON.stringify(session));
@@ -75,9 +84,10 @@ function loadSession(): StoredSession | null {
 /** Patch the supabase-js internal auth header so REST queries work with our JWT */
 function patchSupabaseToken(token: string | null) {
   try {
-    const rawHost = typeof window !== "undefined" ? window.location.hostname : "localhost";
-    const baseHost = (API_BASE && API_BASE.startsWith("http") ? new URL(API_BASE).hostname : rawHost).split(".")[0];
-    const storageKey = `sb-${baseHost}-auth-token`;
+    const rawHost = typeof window !== "undefined" && window.location?.hostname ? window.location.hostname : "localhost";
+    const base = getApiBase();
+    const baseHost = (base && base.startsWith("http") ? new URL(base).hostname : rawHost).split(".")[0];
+    const storageKey = `sb-${baseHost || "app"}-auth-token`;
     if (token) {
       // Build a minimal fake supabase session object so rest calls are authed
       const fakeSession = {
@@ -126,19 +136,24 @@ async function authFetch(
     headers["Authorization"] = `Bearer ${token}`;
     headers["apikey"] = token;
   }
+  const apiBase = getApiBase();
+  const url = `${apiBase}${path.startsWith("/") ? path : `/${path}`}`;
   let res: Response | undefined;
   let lastNetworkError: unknown;
   for (const delay of AUTH_RETRY_DELAYS_MS) {
     if (delay) await new Promise((resolve) => window.setTimeout(resolve, delay));
     try {
-      res = await fetch(`${API_BASE}${path}`, { ...options, headers });
+      res = await fetch(url, { ...options, headers });
       break;
     } catch (error) {
       lastNetworkError = error;
     }
   }
 
-  if (!res) throw lastNetworkError || new Error("Authentication service is unavailable");
+  if (!res) {
+    console.error(`[authFetch] Network error attempting to reach ${url}:`, lastNetworkError);
+    throw lastNetworkError || new Error("Authentication service is unavailable");
+  }
   let data: any;
   try {
     data = await res.json();

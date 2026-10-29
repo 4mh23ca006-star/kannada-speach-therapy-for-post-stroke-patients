@@ -2,9 +2,11 @@
 import { createClient } from '@supabase/supabase-js';
 import type { Database } from './types';
 
+const envUrl = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim();
 const SUPABASE_URL =
-  import.meta.env.VITE_SUPABASE_URL ||
-  (typeof window !== "undefined" ? window.location.origin : "http://localhost:3001");
+  envUrl && !envUrl.includes("localhost") && !envUrl.includes("127.0.0.1")
+    ? envUrl
+    : "http://localhost:3001";
 const SUPABASE_PUBLISHABLE_KEY =
   import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || "local-development-key";
 
@@ -22,11 +24,23 @@ function getStoredToken(): string | null {
 }
 
 /**
- * supabase-js is used only as a PostgREST client for the local Express API.
+ * supabase-js is used only as a PostgREST client for the Express API.
  * Attach the application JWT for every request (including after page reloads),
- * rather than relying on the SDK's disabled auth persistence.
+ * and ensure requests route to the current origin on remote devices.
  */
 const authenticatedFetch: typeof fetch = async (input, init: RequestInit = {}) => {
+  let requestInput: RequestInfo | URL = input;
+  if (typeof window !== "undefined" && window.location?.origin) {
+    const origin = window.location.origin;
+    if (typeof requestInput === "string") {
+      requestInput = requestInput.replace(/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?/, origin);
+    } else if (requestInput instanceof URL) {
+      if (requestInput.hostname === "localhost" || requestInput.hostname === "127.0.0.1") {
+        requestInput = new URL(requestInput.pathname + requestInput.search + requestInput.hash, origin);
+      }
+    }
+  }
+
   const headers = new Headers(init.headers);
   const token = getStoredToken();
   if (token) {
@@ -35,7 +49,7 @@ const authenticatedFetch: typeof fetch = async (input, init: RequestInit = {}) =
   } else {
     headers.set("apikey", SUPABASE_PUBLISHABLE_KEY);
   }
-  return fetch(input, { ...init, headers });
+  return fetch(requestInput, { ...init, headers });
 };
 
 // Import the supabase client like this:

@@ -10,9 +10,24 @@ export default defineConfig(({ mode }) => ({
     hmr: {
       overlay: false,
     },
-    // Proxy vowel model API calls to the Python FastAPI service.
-    // Start the service with: start-vowel-service.ps1
+    // Proxy API and auth calls to the Express backend & vowel model to Python service
     proxy: {
+      "/auth": {
+        target: "http://127.0.0.1:3001",
+        changeOrigin: true,
+      },
+      "/rest": {
+        target: "http://127.0.0.1:3001",
+        changeOrigin: true,
+      },
+      "/api": {
+        target: "http://127.0.0.1:3001",
+        changeOrigin: true,
+      },
+      "/health": {
+        target: "http://127.0.0.1:3001",
+        changeOrigin: true,
+      },
       "/vowel-api": {
         target: "http://127.0.0.1:8000",
         changeOrigin: true,

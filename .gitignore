@@ -38,6 +38,7 @@ vowel-service/venv
 
 # Local database fallback (may contain user data)
 server/local_users.json
+server/database.sqlite*
 
 # TypeScript build info
 *.tsbuildinfo

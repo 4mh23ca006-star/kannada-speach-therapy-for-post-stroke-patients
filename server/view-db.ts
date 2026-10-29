@@ -1,39 +1,40 @@
-import mysql from "mysql2/promise";
-import dotenv from "dotenv";
+import { sqlite, DB_PATH } from "./sqlite-db.ts";
 
-dotenv.config();
-
-const dbHost = process.env.DB_HOST || "localhost";
-const dbPort = parseInt(process.env.DB_PORT || "3306", 10);
-const dbUser = process.env.DB_USER || "root";
-const dbPassword = process.env.DB_PASSWORD || "";
-const dbName = process.env.DB_NAME || "kannada_speak_aid";
-
-async function viewDatabase() {
+function viewDatabase() {
   console.log("\n=======================================================");
-  console.log(`🔍 Connecting to MySQL [${dbUser}@${dbHost}:${dbPort}/${dbName}]...`);
+  console.log(`🔍 Inspecting SQLite Database: ${DB_PATH}`);
   console.log("=======================================================\n");
 
   try {
-    const connection = await mysql.createConnection({
-      host: dbHost,
-      port: dbPort,
-      user: dbUser,
-      password: dbPassword,
-      database: dbName,
-    });
+    const targetTable = process.argv[2];
 
-    const [tableRows]: any = await connection.query("SHOW TABLES");
-    const tables = tableRows.map((r: any) => Object.values(r)[0] as string);
+    if (targetTable) {
+      console.log(`📌 Inspecting Table: \x1b[36m${targetTable}\x1b[0m\n`);
+      const countRes: any = sqlite.prepare(`SELECT COUNT(*) as cnt FROM "${targetTable}"`).get();
+      const rows = sqlite.prepare(`SELECT * FROM "${targetTable}"`).all();
+      console.log(`Total rows: \x1b[33m${countRes?.cnt || 0}\x1b[0m\n`);
+      if (rows.length > 0) {
+        console.table(rows);
+      } else {
+        console.log("   (empty table)");
+      }
+      return;
+    }
 
-    console.log(`📋 Found ${tables.length} tables in '${dbName}':\n`);
+    const tables: any[] = sqlite
+      .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name ASC")
+      .all();
 
-    for (const table of tables) {
-      const [countRes]: any = await connection.query(`SELECT COUNT(*) as cnt FROM \`${table}\``);
-      const count = countRes[0].cnt;
-      
-      const [rows]: any = await connection.query(`SELECT * FROM \`${table}\` LIMIT 10`);
-      
+    console.log(`📋 Found ${tables.length} tables in database.\n`);
+    console.log("💡 Tip: View a specific table with: npm run db:view <table_name>");
+    console.log("   Example: npm run db:view patients\n");
+
+    for (const t of tables) {
+      const table = t.name;
+      const countRes: any = sqlite.prepare(`SELECT COUNT(*) as cnt FROM "${table}"`).get();
+      const count = countRes?.cnt || 0;
+      const rows = sqlite.prepare(`SELECT * FROM "${table}" LIMIT 5`).all();
+
       console.log(`\n📌 Table: \x1b[36m${table}\x1b[0m (Total rows: \x1b[33m${count}\x1b[0m)`);
       if (rows.length > 0) {
         console.table(rows);
@@ -42,10 +43,9 @@ async function viewDatabase() {
       }
     }
 
-    await connection.end();
-    console.log("\n✅ Done.");
+    console.log("\n✅ Done. You can also view and edit this visually in 'DB Browser for SQLite'.");
   } catch (err: any) {
-    console.error("❌ Error querying database:", err.message);
+    console.error("❌ Error querying SQLite database:", err.message);
   }
 }
 

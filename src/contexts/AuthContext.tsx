@@ -44,8 +44,9 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-const SESSION_KEY = "swarVani_session";
-const API_BASE = import.meta.env.VITE_SUPABASE_URL as string;
+const API_BASE =
+  import.meta.env.VITE_SUPABASE_URL ||
+  (typeof window !== "undefined" ? window.location.origin : "");
 const AUTH_RETRY_DELAYS_MS = [0, 400, 900];
 
 function saveSession(session: StoredSession) {
@@ -74,8 +75,9 @@ function loadSession(): StoredSession | null {
 /** Patch the supabase-js internal auth header so REST queries work with our JWT */
 function patchSupabaseToken(token: string | null) {
   try {
-    // supabase-js stores the session in its internal storage key
-    const storageKey = `sb-${new URL(API_BASE).hostname.split(".")[0]}-auth-token`;
+    const rawHost = typeof window !== "undefined" ? window.location.hostname : "localhost";
+    const baseHost = (API_BASE && API_BASE.startsWith("http") ? new URL(API_BASE).hostname : rawHost).split(".")[0];
+    const storageKey = `sb-${baseHost}-auth-token`;
     if (token) {
       // Build a minimal fake supabase session object so rest calls are authed
       const fakeSession = {

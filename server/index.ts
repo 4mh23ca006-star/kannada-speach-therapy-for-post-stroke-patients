@@ -191,7 +191,7 @@ app.post("/auth/v1/signup", async (req: Request, res: Response) => {
 
   const normalizedEmail = email.toLowerCase().trim();
   const requestedRole = data?.role === "therapist" ? "therapist" : "patient";
-  if (requestedRole === "therapist" && process.env.THERAPIST_SIGNUP_ENABLED !== "true") {
+  if (requestedRole === "therapist" && process.env.THERAPIST_SIGNUP_ENABLED === "false") {
     return res.status(403).json({ error: { message: "Therapist registration is invitation-only. Ask an administrator for an account." } });
   }
   const role = requestedRole;

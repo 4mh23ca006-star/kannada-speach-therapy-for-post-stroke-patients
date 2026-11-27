@@ -1,3 +1,4 @@
+import "dotenv/config";
 import Database from "better-sqlite3";
 import path from "path";
 import fs from "fs";
@@ -8,8 +9,13 @@ import crypto from "crypto";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-export const DB_PATH = path.join(__dirname, "database.sqlite");
+const configuredDbPath = process.env.DB_PATH?.trim();
+export const DB_PATH = configuredDbPath
+  ? path.resolve(configuredDbPath)
+  : path.join(__dirname, "database.sqlite");
 const LOCAL_STORE_PATH = path.join(__dirname, "local_users.json");
+
+fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
 
 export const sqlite = new Database(DB_PATH);
 sqlite.pragma("journal_mode = WAL");

@@ -53,8 +53,9 @@ __pycache__/
 *.pyo
 *.pyd
 
-# ML model & dataset binary files (large, not needed on GitHub)
+# ML model and dataset binaries; retain the inference model for deployment
 *.joblib
+!src/components/vowel-service/vowel_model.joblib
 *.npz
 *.pkl
 *.h5

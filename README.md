@@ -56,6 +56,27 @@ npm run db:view speech_attempts
 
 ---
 
+## 🚂 Deploying to Railway
+
+Railway builds the frontend and Node/Python services together using the repository's `Dockerfile`.
+
+1. Push the repository to GitHub. Include `src/components/vowel-service/vowel_model.joblib` if you want the trained Python vowel classifier enabled; the large training dataset is not needed at runtime.
+2. In Railway, create a project from the GitHub repository and deploy from the repository root.
+3. Add a Railway volume mounted at `/data`. SQLite data is otherwise lost when the service restarts or redeploys.
+4. Add these service variables:
+
+   | Variable | Value |
+   | --- | --- |
+   | `NODE_ENV` | `production` |
+   | `JWT_SECRET` | A strong random secret; generate one with `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"` |
+   | `DB_PATH` | `/data/database.sqlite` |
+   | `THERAPIST_SIGNUP_ENABLED` | `false` unless public therapist registration is intended |
+
+   Leave `VITE_SUPABASE_URL` unset so the frontend sends API requests to its own Railway domain. Railway provides `PORT` automatically.
+5. After deployment, open the service's **Settings → Networking**, generate a public domain, and use that URL to access the app.
+
+Run a single application replica when using SQLite. The database is stored on the Railway volume and is not shared across replicas.
+
 ## 🌐 Cloud Deployment (Render)
 
 Deploying to [Render](https://render.com) is free and takes ~2 minutes:

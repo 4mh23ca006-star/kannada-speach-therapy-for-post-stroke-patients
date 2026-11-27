@@ -7,3 +7,9 @@ dist
 .env.local
 *.log
 KannadaLettersRecognition_MachineLearning.zip
+**/__pycache__/
+*.py[cod]
+src/components/vowel-service/KanDataSet/
+src/components/vowel-service/*.npz
+src/components/vowel-service/*.joblib
+!src/components/vowel-service/vowel_model.joblib

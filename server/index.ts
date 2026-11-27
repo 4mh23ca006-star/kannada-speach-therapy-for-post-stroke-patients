@@ -25,8 +25,12 @@ process.on("unhandledRejection", (reason: any) => {
 
 const app = express();
 const PORT = parseInt(process.env.PORT || "3001", 10);
+const configuredJwtSecret = process.env.JWT_SECRET?.trim();
+if (process.env.NODE_ENV === "production" && !configuredJwtSecret) {
+  throw new Error("JWT_SECRET must be set in production.");
+}
 const JWT_SECRET =
-  process.env.JWT_SECRET || "kannada-speak-aid-prod-secret-9b2f6c8e1a4d7e0f2b5a8c1d3e7f9a2b";
+  configuredJwtSecret || "kannada-speak-aid-prod-secret-9b2f6c8e1a4d7e0f2b5a8c1d3e7f9a2b";
 
 app.use(cors({ origin: true, credentials: true }));
 app.use(express.json());
@@ -769,12 +773,19 @@ async function ensurePythonVowelService() {
 
   const projectRootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
   const vowelDir = path.resolve(projectRootDir, "src/components/vowel-service");
+  const modelPath = path.join(vowelDir, "vowel_model.joblib");
   const venvWin = path.join(projectRootDir, ".venv", "Scripts", "python.exe");
   const venvLinux = path.join(projectRootDir, ".venv", "bin", "python");
   const optVenv = "/opt/venv/bin/python";
 
+  if (!fs.existsSync(modelPath)) {
+    console.warn("⚠️ Vowel AI model not found; using the built-in browser acoustic engine.");
+    return;
+  }
+
   let pythonBin: string | null = null;
-  if (fs.existsSync(venvWin)) pythonBin = venvWin;
+  if (process.env.PYTHON_BIN && fs.existsSync(process.env.PYTHON_BIN)) pythonBin = process.env.PYTHON_BIN;
+  else if (fs.existsSync(venvWin)) pythonBin = venvWin;
   else if (fs.existsSync(venvLinux)) pythonBin = venvLinux;
   else if (fs.existsSync(optVenv)) pythonBin = optVenv;
 
@@ -787,10 +798,15 @@ async function ensurePythonVowelService() {
   try {
     const pyProcess = spawn(pythonBin, ["-m", "uvicorn", "app:app", "--host", "127.0.0.1", "--port", "8000"], {
       cwd: vowelDir,
-      stdio: "ignore",
+      stdio: "inherit",
     });
     pyProcess.on("error", (err) => {
       console.warn("⚠️ Vowel AI background service skipped:", err.message);
+    });
+    pyProcess.on("exit", (code, signal) => {
+      if (code !== 0) {
+        console.warn(`⚠️ Vowel AI service exited (code=${code}, signal=${signal}).`);
+      }
     });
     pyProcess.unref();
   } catch (err: any) {

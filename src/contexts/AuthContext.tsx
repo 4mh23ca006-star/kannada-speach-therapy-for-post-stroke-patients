@@ -45,6 +45,7 @@ interface AuthContextType {
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 const AUTH_RETRY_DELAYS_MS = [0, 400, 900];
+const SESSION_KEY = "swarVani_session";
 
 export function getApiBase(): string {
   const envUrl = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim();

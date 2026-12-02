@@ -31,14 +31,14 @@ dist-ssr
 # Python virtual environments
 .venv
 venv
-vowel-service/venv
+backend/vowel-service/venv
 
 # Large binary / ML model files
 *.zip
 
 # Local database fallback (may contain user data)
-server/local_users.json
-server/database.sqlite*
+backend/server/local_users.json
+database/local.sqlite*
 
 # TypeScript build info
 *.tsbuildinfo
@@ -55,10 +55,10 @@ __pycache__/
 
 # ML model and dataset binaries; retain the inference model for deployment
 *.joblib
-!src/components/vowel-service/vowel_model.joblib
+!backend/vowel-service/vowel_model.joblib
 *.npz
 *.pkl
 *.h5
 
 # Kannada vowel training dataset WAV files (large binary dataset)
-src/components/vowel-service/KanDataSet/
+backend/vowel-service/KanDataSet/

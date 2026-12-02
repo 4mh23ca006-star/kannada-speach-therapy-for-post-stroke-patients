@@ -13,9 +13,9 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
-    "db:view": "tsx server/view-db.ts",
-    "db:open": "powershell -Command \"Start-Process 'C:\\Program Files\\DB Browser for SQLite\\DB Browser for SQLite.exe' -ArgumentList 'server\\database.sqlite'\"",
-    "server:start": "tsx server/index.ts",
+    "db:view": "tsx backend/server/view-db.ts",
+    "db:open": "powershell -Command \"Start-Process 'C:\\Program Files\\DB Browser for SQLite\\DB Browser for SQLite.exe' -ArgumentList 'database\\local.sqlite'\"",
+    "server:start": "tsx backend/server/index.ts",
     "vowel:start": "powershell -ExecutionPolicy Bypass -File ./start-vowel-service.ps1"
   },
   "dependencies": {

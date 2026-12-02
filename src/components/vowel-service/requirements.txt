@@ -1,7 +1,0 @@
-fastapi
-uvicorn[standard]
-python-multipart
-librosa
-scikit-learn
-joblib
-soundfile

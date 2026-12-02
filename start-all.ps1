@@ -7,7 +7,7 @@
 # =============================================================
 
 $projectRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
-$vowelDir    = Join-Path $projectRoot "src\components\vowel-service"
+$vowelDir    = Join-Path $projectRoot "backend\vowel-service"
 
 function Write-Line { param([string]$Text, [string]$Color = "Cyan")
     Write-Host $Text -ForegroundColor $Color

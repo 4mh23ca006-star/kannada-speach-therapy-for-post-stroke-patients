@@ -9,9 +9,9 @@ RUN apt-get update \
 COPY package*.json ./
 RUN npm ci
 
-COPY src/components/vowel-service/requirements.txt ./src/components/vowel-service/requirements.txt
+COPY backend/vowel-service/requirements.txt ./backend/vowel-service/requirements.txt
 RUN python3 -m venv /opt/venv \
-    && /opt/venv/bin/pip install --no-cache-dir -r src/components/vowel-service/requirements.txt
+    && /opt/venv/bin/pip install --no-cache-dir -r backend/vowel-service/requirements.txt
 
 COPY . .
 RUN npm run build
@@ -33,8 +33,8 @@ COPY package*.json ./
 RUN npm ci --omit=dev
 
 COPY --from=build /app/dist ./dist
-COPY --from=build /app/server ./server
-COPY --from=build /app/src/components/vowel-service ./src/components/vowel-service
+COPY --from=build /app/backend/server ./backend/server
+COPY --from=build /app/backend/vowel-service ./backend/vowel-service
 COPY --from=build /opt/venv /opt/venv
 
 EXPOSE 3001

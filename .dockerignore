@@ -5,11 +5,13 @@ dist
 .git
 .env
 .env.local
+backend/server/local_users.json
+database/*.sqlite*
 *.log
 KannadaLettersRecognition_MachineLearning.zip
 **/__pycache__/
 *.py[cod]
-src/components/vowel-service/KanDataSet/
-src/components/vowel-service/*.npz
-src/components/vowel-service/*.joblib
-!src/components/vowel-service/vowel_model.joblib
+backend/vowel-service/KanDataSet/
+backend/vowel-service/*.npz
+backend/vowel-service/*.joblib
+!backend/vowel-service/vowel_model.joblib

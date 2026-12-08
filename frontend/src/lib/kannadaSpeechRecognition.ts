@@ -20,6 +20,30 @@ export interface SpeechEvalResult {
   wordDiff?: { word: string; status: "correct" | "mispronounced" | "missing" | "extra" }[];
 }
 
+type SpeechRecognitionAlternativeLike = { transcript: string; confidence: number };
+type SpeechRecognitionResultLike = {
+  isFinal: boolean;
+  length: number;
+  [index: number]: SpeechRecognitionAlternativeLike;
+};
+type SpeechRecognitionEventLike = {
+  resultIndex: number;
+  results: ArrayLike<SpeechRecognitionResultLike>;
+};
+type SpeechRecognitionErrorEventLike = { error: string };
+type BrowserSpeechRecognition = {
+  lang: string;
+  continuous: boolean;
+  interimResults: boolean;
+  maxAlternatives: number;
+  onresult: ((event: SpeechRecognitionEventLike) => void) | null;
+  onerror: ((event: SpeechRecognitionErrorEventLike) => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+};
+type SpeechRecognitionConstructor = new () => BrowserSpeechRecognition;
+
 /** Compute Levenshtein distance between two strings */
 function levenshteinDistance(s1: string, s2: string): number {
   const m = s1.length;
@@ -48,14 +72,47 @@ function normalizeKannada(text: string): string {
 
 /** Check if Web Speech API is supported */
 export function isSpeechRecognitionSupported(): boolean {
-  return typeof window !== "undefined" && ("SpeechRecognition" in window || "webkitSpeechRecognition" in window);
+  if (typeof window === "undefined") return false;
+  const browserWindow = window as Window & {
+    SpeechRecognition?: SpeechRecognitionConstructor;
+    webkitSpeechRecognition?: SpeechRecognitionConstructor;
+  };
+  return typeof browserWindow.SpeechRecognition === "function" ||
+    typeof browserWindow.webkitSpeechRecognition === "function";
 }
 
-/**
- * Minimum confidence score (0–1) for a speech result to be accepted.
- * Results below this threshold are treated as noise.
- */
-const MIN_CONFIDENCE = 0.45;
+export function getSpeechRecognitionErrorMessage(
+  error: string | null,
+  language: "kn" | "en"
+): string {
+  const messages = language === "kn"
+    ? {
+        unsupported: "ಈ ಬ್ರೌಸರ್ ಮಾತು ಗುರುತಿಸುವಿಕೆಯನ್ನು ಬೆಂಬಲಿಸುವುದಿಲ್ಲ. ದಯವಿಟ್ಟು ಇತ್ತೀಚಿನ Chrome ಅಥವಾ Edge ಬಳಸಿ.",
+        "not-allowed": "ಮೈಕ್ರೊಫೋನ್ ಅನುಮತಿ ನಿರಾಕರಿಸಲಾಗಿದೆ. ಬ್ರೌಸರ್ ಸೆಟ್ಟಿಂಗ್‌ಗಳಲ್ಲಿ ಮೈಕ್ರೊಫೋನ್ ಅನುಮತಿಸಿ.",
+        "service-not-allowed": "ಬ್ರೌಸರ್‌ನ ಮಾತು ಗುರುತಿಸುವಿಕೆ ಸೇವೆ ನಿರಾಕರಿಸಿದೆ. Chrome ಅಥವಾ Edge ಬಳಸಿ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.",
+        "language-not-supported": "ಈ ಬ್ರೌಸರ್‌ನಲ್ಲಿ ಕನ್ನಡ ಮಾತು ಗುರುತಿಸುವಿಕೆ ಲಭ್ಯವಿಲ್ಲ. Chrome ಅಥವಾ Edge ನಲ್ಲಿ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.",
+        "audio-capture": "ಮೈಕ್ರೊಫೋನ್ ಪತ್ತೆಯಾಗಿಲ್ಲ. ಮೈಕ್ರೊಫೋನ್ ಸಂಪರ್ಕವನ್ನು ಪರಿಶೀಲಿಸಿ.",
+        network: "ಮಾತು ಗುರುತಿಸುವಿಕೆ ಸೇವೆಯನ್ನು ತಲುಪಲಾಗಲಿಲ್ಲ. ಇಂಟರ್ನೆಟ್ ಸಂಪರ್ಕ ಪರಿಶೀಲಿಸಿ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.",
+        "no-speech": "ಮಾತು ಕೇಳಿಸಲಿಲ್ಲ. ಮೈಕ್ರೊಫೋನ್ ಪರಿಶೀಲಿಸಿ, ಸ್ಪಷ್ಟವಾಗಿ ಮಾತನಾಡಿ, Chrome ಅಥವಾ Edge ನಲ್ಲಿ ಪ್ರಯತ್ನಿಸಿ.",
+        aborted: "ಮಾತು ಗುರುತಿಸುವಿಕೆ ನಿಂತಿದೆ. ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.",
+        "start-failed": "ಮಾತು ಗುರುತಿಸುವಿಕೆಯನ್ನು ಪ್ರಾರಂಭಿಸಲಾಗಲಿಲ್ಲ. ಪುಟವನ್ನು ಮರುಲೋಡ್ ಮಾಡಿ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.",
+        unknown: "ಮಾತು ಗುರುತಿಸುವಿಕೆ ವಿಫಲವಾಗಿದೆ. Chrome ಅಥವಾ Edge ಬಳಸಿ, ಮೈಕ್ರೊಫೋನ್ ಅನುಮತಿಯನ್ನು ಪರಿಶೀಲಿಸಿ.",
+      }
+    : {
+        unsupported: "This browser does not support speech recognition. Please use the latest Chrome or Edge.",
+        "not-allowed": "Microphone access was denied. Allow microphone access in your browser settings.",
+        "service-not-allowed": "The browser blocked its speech recognition service. Try again in Chrome or Edge.",
+        "language-not-supported": "Kannada speech recognition is unavailable in this browser. Try Chrome or Edge.",
+        "audio-capture": "No microphone was detected. Check that a microphone is connected.",
+        network: "The speech recognition service could not be reached. Check your internet connection and try again.",
+        "no-speech": "No speech was heard. Check the microphone, speak clearly, and try Chrome or Edge.",
+        aborted: "Speech recognition stopped. Please try again.",
+        "start-failed": "Speech recognition could not start. Reload the page and try again.",
+        unknown: "Speech recognition failed. Try Chrome or Edge and check microphone permissions.",
+      };
+
+  return messages[error as keyof typeof messages] ?? messages.unknown;
+}
 
 /**
  * Minimum number of Kannada Unicode characters required in the final transcript
@@ -75,10 +132,30 @@ function looksLikeRealSpeech(text: string): boolean {
 export function createKannadaSpeechSession(): {
   start: () => void;
   stop: () => Promise<string>;
+  getError: () => string | null;
 } {
-  const SpeechRecognitionClass = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+  const browserWindow = window as Window & {
+    SpeechRecognition?: SpeechRecognitionConstructor;
+    webkitSpeechRecognition?: SpeechRecognitionConstructor;
+  };
+  const SpeechRecognitionClass = browserWindow.SpeechRecognition || browserWindow.webkitSpeechRecognition;
   let transcript = "";
-  let recognition: any = null;
+  let recognition: BrowserSpeechRecognition | null = null;
+  let recognitionError: string | null = null;
+  let resolveStop: ((value: string) => void) | null = null;
+  let stopPromise: Promise<string> | null = null;
+  let stopTimeout: ReturnType<typeof setTimeout> | null = null;
+
+  const finishStop = () => {
+    if (!resolveStop) return;
+    if (stopTimeout) clearTimeout(stopTimeout);
+    stopTimeout = null;
+    const resolve = resolveStop;
+    resolveStop = null;
+    stopPromise = null;
+    const finalTranscript = transcript.trim();
+    resolve(looksLikeRealSpeech(finalTranscript) ? finalTranscript : "");
+  };
 
   if (SpeechRecognitionClass) {
     recognition = new SpeechRecognitionClass();
@@ -87,16 +164,17 @@ export function createKannadaSpeechSession(): {
     recognition.interimResults = false; // Only accept final results to avoid noise interim hits
     recognition.maxAlternatives = 5;
 
-    recognition.onresult = (event: any) => {
+    recognition.onresult = (event: SpeechRecognitionEventLike) => {
       for (let i = event.resultIndex; i < event.results.length; ++i) {
         const result = event.results[i];
-        if (!result.isFinal) continue;
+        if (!result?.isFinal) continue;
 
         // Pick the highest-confidence alternative that looks like real speech
         let bestText = "";
         let bestConf = -1;
         for (let alt = 0; alt < result.length; alt++) {
           const alternative = result[alt];
+          if (!alternative) continue;
           const conf: number = typeof alternative.confidence === "number" ? alternative.confidence : 0.5;
           if (conf > bestConf && looksLikeRealSpeech(alternative.transcript)) {
             bestConf = conf;
@@ -104,8 +182,8 @@ export function createKannadaSpeechSession(): {
           }
         }
 
-        // Only accept if confidence meets our threshold
-        if (bestText && bestConf >= MIN_CONFIDENCE) {
+        // A low or unavailable confidence value must not discard a valid transcript.
+        if (bestText) {
           transcript = bestText;
           console.debug("[SpeechRecognition] Accepted transcript:", bestText, "confidence:", bestConf.toFixed(2));
         } else {
@@ -114,7 +192,12 @@ export function createKannadaSpeechSession(): {
       }
     };
 
-    recognition.onerror = (event: any) => {
+    recognition.onend = () => {
+      finishStop();
+    };
+
+    recognition.onerror = (event: SpeechRecognitionErrorEventLike) => {
+      recognitionError = event.error || "unknown";
       // 'no-speech' and 'audio-capture' are expected noise events — don't warn loudly
       if (event.error === "no-speech" || event.error === "audio-capture") {
         console.debug("[SpeechRecognition] No speech detected:", event.error);
@@ -127,33 +210,38 @@ export function createKannadaSpeechSession(): {
   return {
     start: () => {
       transcript = "";
+      recognitionError = null;
       if (recognition) {
         try {
           recognition.start();
         } catch (e) {
+          recognitionError = "start-failed";
           console.warn("Recognition start failed or already started:", e);
         }
       }
     },
+    getError: () => recognitionError,
     stop: () => {
       return new Promise<string>((resolve) => {
         if (!recognition) {
-          return resolve("");
+          resolve("");
+          return;
         }
+        if (stopPromise) {
+          stopPromise.then(resolve);
+          return;
+        }
+        const pendingStop = new Promise<string>((resolveStopPromise) => {
+          resolveStop = resolveStopPromise;
+        });
+        stopPromise = pendingStop;
+        stopTimeout = setTimeout(finishStop, 2000);
         try {
           recognition.stop();
-        } catch { /* ignore */ }
-        // Allow brief time for last utterance to flush
-        setTimeout(() => {
-          const finalTranscript = transcript.trim();
-          // Final noise gate: ensure the transcript has real Kannada speech
-          if (!looksLikeRealSpeech(finalTranscript)) {
-            console.debug("[SpeechRecognition] Final transcript failed noise gate, returning empty.");
-            resolve("");
-          } else {
-            resolve(finalTranscript);
-          }
-        }, 350);
+        } catch {
+          finishStop();
+        }
+        pendingStop.then(resolve);
       });
     },
   };

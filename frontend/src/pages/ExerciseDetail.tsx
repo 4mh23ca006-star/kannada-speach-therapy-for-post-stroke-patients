@@ -1,571 +1,345 @@
-import React, { useState, useRef, useCallback, useEffect } from "react";
-import { useParams, useNavigate } from "react-router-dom";
-import { motion, AnimatePresence } from "framer-motion";
-import { useLanguage } from "@/contexts/LanguageContext";
-import { useAuth } from "@/contexts/AuthContext";
-import { NavHeader } from "@/components/NavHeader";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
-import { Mic, Square, Loader2, RotateCcw, ArrowRight, Trophy, AlertCircle, CheckCircle2, Volume2 } from "lucide-react";
-import { getExerciseById, getExercisesByCategory } from "@/data/exercises";
-import { getLetterWords } from "@/data/letterWords";
-import { speakKannada } from "@/lib/speak";
-import { supabase } from "@/integrations/supabase/client";
-import { toast } from "sonner";
-import { SessionTimer } from "@/components/SessionTimer";
-import { LetterWordPractice } from "@/components/LetterWordPractice";
-import type { LetterWord } from "@/data/letterWords";
-import { predictVowelPronunciation } from "@/lib/vowelPredictor";
+/**
+ * Real-time Browser Kannada Speech Recognition & Similarity Evaluator
+ *
+ * Uses the Web Speech API (SpeechRecognition / webkitSpeechRecognition)
+ * with Kannada ('kn-IN') language model to accurately capture what the user speaks.
+ */
 
-type WordStatus = "correct" | "missing" | "extra" | "mispronounced";
-interface WordDiffEntry { word: string; status: WordStatus }
-interface GrammarIssue { message: string; offendingText?: string; suggestion?: string }
-
-interface FeedbackResult {
+export interface SpeechEvalResult {
   spokenText: string;
   accuracyScore: number;
   isCorrect: boolean;
-  feedback: string;
-  tips: string[];
-  wordDiff?: WordDiffEntry[];
-  grammarScore?: number | null;
-  grammarIssues?: GrammarIssue[];
-  compositeScore?: number;
-  band?: string;
+  feedback: {
+    en: string;
+    kn: string;
+  };
+  tips: {
+    en: string[];
+    kn: string[];
+  };
+  wordDiff?: { word: string; status: "correct" | "mispronounced" | "missing" | "extra" }[];
 }
 
-const WORD_TINT: Record<WordStatus, string> = {
-  correct: "bg-success/15 text-success border-success/30",
-  missing: "bg-muted text-muted-foreground border-border line-through opacity-70",
-  extra: "bg-warning/15 text-warning border-warning/40 italic",
-  mispronounced: "bg-destructive/10 text-destructive border-destructive/30",
+type SpeechRecognitionAlternativeLike = { transcript: string; confidence: number };
+type SpeechRecognitionResultLike = {
+  isFinal: boolean;
+  length: number;
+  [index: number]: SpeechRecognitionAlternativeLike;
 };
-
-const BAND_TINT: Record<string, string> = {
-  "Excellent": "bg-success/15 text-success border-success/40",
-  "Proficient": "bg-primary/15 text-primary border-primary/40",
-  "Developing": "bg-accent/15 text-accent-foreground border-accent/40",
-  "Emerging": "bg-warning/15 text-warning border-warning/40",
-  "Needs Practice": "bg-destructive/10 text-destructive border-destructive/30",
+type SpeechRecognitionEventLike = {
+  resultIndex: number;
+  results: ArrayLike<SpeechRecognitionResultLike>;
 };
+type SpeechRecognitionErrorEventLike = { error: string };
+type BrowserSpeechRecognition = {
+  lang: string;
+  continuous: boolean;
+  interimResults: boolean;
+  maxAlternatives: number;
+  onresult: ((event: SpeechRecognitionEventLike) => void) | null;
+  onerror: ((event: SpeechRecognitionErrorEventLike) => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+};
+type SpeechRecognitionConstructor = new () => BrowserSpeechRecognition;
 
-// Convert Blob to base64 (no data URL prefix)
-async function blobToBase64(blob: Blob): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onloadend = () => {
-      const dataUrl = reader.result as string;
-      resolve(dataUrl.split(",")[1] ?? "");
-    };
-    reader.onerror = reject;
-    reader.readAsDataURL(blob);
-  });
-}
+/** Compute Levenshtein distance between two strings */
+function levenshteinDistance(s1: string, s2: string): number {
+  const m = s1.length;
+  const n = s2.length;
+  const dp: number[][] = Array.from({ length: m + 1 }, () => Array(n + 1).fill(0));
 
-import {
-  createKannadaSpeechSession,
-  evaluateKannadaSpeech,
-} from "@/lib/kannadaSpeechRecognition";
+  for (let i = 0; i <= m; i++) dp[i][0] = i;
+  for (let j = 0; j <= n; j++) dp[0][j] = j;
 
-export default function ExerciseDetail() {
-  const { id } = useParams<{ id: string }>();
-  const { t, language } = useLanguage();
-  const { user } = useAuth();
-  const navigate = useNavigate();
-
-  const exercise = getExerciseById(id || "");
-  const [isRecording, setIsRecording] = useState(false);
-  const [isAnalyzing, setIsAnalyzing] = useState(false);
-  const [result, setResult] = useState<FeedbackResult | null>(null);
-  const [sessionId, setSessionId] = useState<string | null>(null);
-  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
-  const chunksRef = useRef<Blob[]>([]);
-  const speechSessionRef = useRef<ReturnType<typeof createKannadaSpeechSession> | null>(null);
-  const [practiceWord, setPracticeWord] = useState<LetterWord | null>(null);
-  const [practiceOpen, setPracticeOpen] = useState(false);
-
-  // Create a therapy session when the exercise loads
-  useEffect(() => {
-    if (!user || !exercise || sessionId) return;
-    (async () => {
-      const { data, error } = await supabase
-        .from("therapy_sessions")
-        .insert({ patient_id: user.id, status: "active" })
-        .select("id")
-        .single();
-      if (error) {
-        console.error("Could not create a therapy session for progress tracking", error);
-        toast.error("Could not start saving your practice progress. Please try again.");
-        return;
-      }
-      if (data) setSessionId(data.id);
-    })();
-  }, [user, exercise, sessionId]);
-
-  const evaluate = useCallback(async (audioBlob: Blob, recognizedTranscript: string = "") => {
-    if (!exercise) return;
-    setIsAnalyzing(true);
-    try {
-      let r: FeedbackResult;
-      const isKn = language === "kn";
-
-      if (exercise.category === "vowels") {
-        // Use trained ML Vowel Predictor / Python Service directly with VAD
-        const vRes = await predictVowelPronunciation(audioBlob, exercise.kannadaText);
-        r = {
-          spokenText: vRes.predictedVowel || (isKn ? "(ಧ್ವನಿ ಇಲ್ಲ)" : "(No speech)"),
-          accuracyScore: vRes.accuracyScore,
-          isCorrect: vRes.isCorrect,
-          feedback: isKn ? vRes.feedback.kn : vRes.feedback.en,
-          tips: isKn ? vRes.tips.kn : vRes.tips.en,
-          wordDiff: [{ word: exercise.kannadaText, status: vRes.isCorrect ? "correct" : "mispronounced" }],
-          compositeScore: vRes.accuracyScore,
-          band: vRes.accuracyScore >= 90 ? "Excellent" : vRes.accuracyScore >= 75 ? "Proficient" : vRes.accuracyScore >= 60 ? "Developing" : "Emerging",
-        };
+  for (let i = 1; i <= m; i++) {
+    for (let j = 1; j <= n; j++) {
+      if (s1[i - 1] === s2[j - 1]) {
+        dp[i][j] = dp[i - 1][j - 1];
       } else {
-        // For words, consonants, sentences: evaluate actual recognized speech transcript
-        const evalRes = evaluateKannadaSpeech(recognizedTranscript, exercise.kannadaText, exercise.category);
-        r = {
-          spokenText: evalRes.spokenText || (isKn ? "(ಧ್ವನಿ ಕೇಳಿಸಲಿಲ್ಲ)" : "(No speech detected)"),
-          accuracyScore: evalRes.accuracyScore,
-          isCorrect: evalRes.isCorrect,
-          feedback: isKn ? evalRes.feedback.kn : evalRes.feedback.en,
-          tips: isKn ? evalRes.tips.kn : evalRes.tips.en,
-          wordDiff: evalRes.wordDiff,
-          compositeScore: evalRes.accuracyScore,
-          band: evalRes.accuracyScore >= 90 ? "Excellent" : evalRes.accuracyScore >= 75 ? "Proficient" : evalRes.accuracyScore >= 60 ? "Developing" : "Emerging",
-        };
+        dp[i][j] = 1 + Math.min(dp[i - 1][j], dp[i][j - 1], dp[i - 1][j - 1]);
       }
-
-      setResult(r);
-
-      // Save attempt only if we have a session
-      if (sessionId && user) {
-        const { error: saveError } = await supabase.from("speech_attempts").insert({
-          session_id: sessionId,
-          patient_id: user.id,
-          exercise_id: exercise.id,
-          exercise_text: exercise.kannadaText,
-          category: exercise.category,
-          spoken_text: r.spokenText,
-          accuracy_score: r.accuracyScore,
-          is_correct: r.isCorrect,
-          feedback_text: r.feedback,
-          tips: r.tips,
-          word_diff: (r.wordDiff ?? null) as never,
-          grammar_issues: (r.grammarIssues ?? null) as never,
-          composite_score: r.compositeScore ?? null,
-          band: r.band ?? null,
-        });
-        if (saveError) {
-          console.error("Could not save practice attempt for progress tracking", saveError);
-          toast.error("This practice attempt could not be saved to Progress.");
-        }
-      }
-    } catch (e) {
-      console.error("Evaluation error:", e);
-      toast.error("Something went wrong. Please try again.");
-    } finally {
-      setIsAnalyzing(false);
     }
-  }, [exercise, sessionId, user, language]);
+  }
+  return dp[m][n];
+}
 
-  const startRecording = useCallback(async () => {
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          echoCancellation: true,  // Browser noise cancellation
-          noiseSuppression: true,  // Browser noise suppression
-          autoGainControl: true,
-          channelCount: 1,
-        },
-      });
-      const mediaRecorder = new MediaRecorder(stream);
-      mediaRecorderRef.current = mediaRecorder;
-      chunksRef.current = [];
-      const recordingStart = Date.now();
+/** Normalize Kannada text (remove spaces, punctuation) */
+function normalizeKannada(text: string): string {
+  return text.trim().replace(/[.,/#!$%^&*;:{}=\-_`~()]/g, "").replace(/\s+/g, " ");
+}
 
-      // Start Kannada speech recognition session
-      const speechSession = createKannadaSpeechSession();
-      speechSessionRef.current = speechSession;
-      speechSession.start();
+/** Check if Web Speech API is supported */
+export function isSpeechRecognitionSupported(): boolean {
+  if (typeof window === "undefined") return false;
+  const browserWindow = window as Window & {
+    SpeechRecognition?: SpeechRecognitionConstructor;
+    webkitSpeechRecognition?: SpeechRecognitionConstructor;
+  };
+  return typeof browserWindow.SpeechRecognition === "function" ||
+    typeof browserWindow.webkitSpeechRecognition === "function";
+}
 
-      mediaRecorder.ondataavailable = (e) => {
-        if (e.data.size > 0) chunksRef.current.push(e.data);
+export function getSpeechRecognitionErrorMessage(
+  error: string | null,
+  language: "kn" | "en"
+): string {
+  const messages = language === "kn"
+    ? {
+        unsupported: "ಈ ಬ್ರೌಸರ್ ಮಾತು ಗುರುತಿಸುವಿಕೆಯನ್ನು ಬೆಂಬಲಿಸುವುದಿಲ್ಲ. ದಯವಿಟ್ಟು ಇತ್ತೀಚಿನ Chrome ಅಥವಾ Edge ಬಳಸಿ.",
+        "not-allowed": "ಮೈಕ್ರೊಫೋನ್ ಅನುಮತಿ ನಿರಾಕರಿಸಲಾಗಿದೆ. ಬ್ರೌಸರ್ ಸೆಟ್ಟಿಂಗ್‌ಗಳಲ್ಲಿ ಮೈಕ್ರೊಫೋನ್ ಅನುಮತಿಸಿ.",
+        "service-not-allowed": "ಬ್ರೌಸರ್‌ನ ಮಾತು ಗುರುತಿಸುವಿಕೆ ಸೇವೆ ನಿರಾಕರಿಸಿದೆ. Chrome ಅಥವಾ Edge ಬಳಸಿ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.",
+        "language-not-supported": "ಈ ಬ್ರೌಸರ್‌ನಲ್ಲಿ ಕನ್ನಡ ಮಾತು ಗುರುತಿಸುವಿಕೆ ಲಭ್ಯವಿಲ್ಲ. Chrome ಅಥವಾ Edge ನಲ್ಲಿ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.",
+        "audio-capture": "ಮೈಕ್ರೊಫೋನ್ ಪತ್ತೆಯಾಗಿಲ್ಲ. ಮೈಕ್ರೊಫೋನ್ ಸಂಪರ್ಕವನ್ನು ಪರಿಶೀಲಿಸಿ.",
+        network: "ಮಾತು ಗುರುತಿಸುವಿಕೆ ಸೇವೆಯನ್ನು ತಲುಪಲಾಗಲಿಲ್ಲ. ಇಂಟರ್ನೆಟ್ ಸಂಪರ್ಕ ಪರಿಶೀಲಿಸಿ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.",
+        "no-speech": "ಮಾತು ಕೇಳಿಸಲಿಲ್ಲ. ಮೈಕ್ರೊಫೋನ್ ಪರಿಶೀಲಿಸಿ, ಸ್ಪಷ್ಟವಾಗಿ ಮಾತನಾಡಿ, Chrome ಅಥವಾ Edge ನಲ್ಲಿ ಪ್ರಯತ್ನಿಸಿ.",
+        aborted: "ಮಾತು ಗುರುತಿಸುವಿಕೆ ನಿಂತಿದೆ. ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.",
+        "start-failed": "ಮಾತು ಗುರುತಿಸುವಿಕೆಯನ್ನು ಪ್ರಾರಂಭಿಸಲಾಗಲಿಲ್ಲ. ಪುಟವನ್ನು ಮರುಲೋಡ್ ಮಾಡಿ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.",
+        unknown: "ಮಾತು ಗುರುತಿಸುವಿಕೆ ವಿಫಲವಾಗಿದೆ. Chrome ಅಥವಾ Edge ಬಳಸಿ, ಮೈಕ್ರೊಫೋನ್ ಅನುಮತಿಯನ್ನು ಪರಿಶೀಲಿಸಿ.",
+      }
+    : {
+        unsupported: "This browser does not support speech recognition. Please use the latest Chrome or Edge.",
+        "not-allowed": "Microphone access was denied. Allow microphone access in your browser settings.",
+        "service-not-allowed": "The browser blocked its speech recognition service. Try again in Chrome or Edge.",
+        "language-not-supported": "Kannada speech recognition is unavailable in this browser. Try Chrome or Edge.",
+        "audio-capture": "No microphone was detected. Check that a microphone is connected.",
+        network: "The speech recognition service could not be reached. Check your internet connection and try again.",
+        "no-speech": "No speech was heard. Check the microphone, speak clearly, and try Chrome or Edge.",
+        aborted: "Speech recognition stopped. Please try again.",
+        "start-failed": "Speech recognition could not start. Reload the page and try again.",
+        unknown: "Speech recognition failed. Try Chrome or Edge and check microphone permissions.",
       };
 
-      mediaRecorder.onstop = async () => {
-        stream.getTracks().forEach((track) => track.stop());
+  return messages[error as keyof typeof messages] ?? messages.unknown;
+}
 
-        // Reject recordings shorter than 600ms (accidental taps / noise bursts)
-        const duration = Date.now() - recordingStart;
-        if (duration < 600) {
-          toast.warning("Recording too short — please hold the button and speak clearly.");
+/**
+ * Minimum number of Kannada Unicode characters required in the final transcript
+ * before we consider it a real utterance (filters out single-char noise hits).
+ */
+const MIN_TRANSCRIPT_CHARS = 1;
+
+/** Returns true if the string consists only of Kannada/common Unicode glyphs (not random noise chars) */
+function looksLikeRealSpeech(text: string): boolean {
+  if (!text || text.trim().length < MIN_TRANSCRIPT_CHARS) return false;
+  // Accept if it has at least one Kannada Unicode character (\u0C80–\u0CFF)
+  // or common Latin letters (for transliterated fallback).
+  return /[\u0C80-\u0CFF]/.test(text) || /[a-zA-Z]{2,}/.test(text);
+}
+
+/** Create and start a Kannada speech recognizer session */
+export function createKannadaSpeechSession(): {
+  start: () => void;
+  stop: () => Promise<string>;
+  getError: () => string | null;
+} {
+  const browserWindow = window as Window & {
+    SpeechRecognition?: SpeechRecognitionConstructor;
+    webkitSpeechRecognition?: SpeechRecognitionConstructor;
+  };
+  const SpeechRecognitionClass = browserWindow.SpeechRecognition || browserWindow.webkitSpeechRecognition;
+  let transcript = "";
+  let recognition: BrowserSpeechRecognition | null = null;
+  let recognitionError: string | null = null;
+  let resolveStop: ((value: string) => void) | null = null;
+  let stopPromise: Promise<string> | null = null;
+  let stopTimeout: ReturnType<typeof setTimeout> | null = null;
+
+  const finishStop = () => {
+    if (!resolveStop) return;
+    if (stopTimeout) clearTimeout(stopTimeout);
+    stopTimeout = null;
+    const resolve = resolveStop;
+    resolveStop = null;
+    stopPromise = null;
+    const finalTranscript = transcript.trim();
+    resolve(looksLikeRealSpeech(finalTranscript) ? finalTranscript : "");
+  };
+
+  if (SpeechRecognitionClass) {
+    recognition = new SpeechRecognitionClass();
+    recognition.lang = "kn-IN"; // Kannada (India)
+    recognition.continuous = true;
+    recognition.interimResults = false; // Only accept final results to avoid noise interim hits
+    recognition.maxAlternatives = 5;
+
+    recognition.onresult = (event: SpeechRecognitionEventLike) => {
+      for (let i = event.resultIndex; i < event.results.length; ++i) {
+        const result = event.results[i];
+        if (!result?.isFinal) continue;
+
+        // Pick the highest-confidence alternative that looks like real speech
+        let bestText = "";
+        let bestConf = -1;
+        for (let alt = 0; alt < result.length; alt++) {
+          const alternative = result[alt];
+          if (!alternative) continue;
+          const conf: number = typeof alternative.confidence === "number" ? alternative.confidence : 0.5;
+          if (conf > bestConf && looksLikeRealSpeech(alternative.transcript)) {
+            bestConf = conf;
+            bestText = alternative.transcript;
+          }
+        }
+
+        // A low or unavailable confidence value must not discard a valid transcript.
+        if (bestText) {
+          transcript = bestText;
+          console.debug("[SpeechRecognition] Accepted transcript:", bestText, "confidence:", bestConf.toFixed(2));
+        } else {
+          console.debug("[SpeechRecognition] Rejected low-confidence result. Best conf:", bestConf.toFixed(2));
+        }
+      }
+    };
+
+    recognition.onend = () => {
+      finishStop();
+    };
+
+    recognition.onerror = (event: SpeechRecognitionErrorEventLike) => {
+      recognitionError = event.error || "unknown";
+      // 'no-speech' and 'audio-capture' are expected noise events — don't warn loudly
+      if (event.error === "no-speech" || event.error === "audio-capture") {
+        console.debug("[SpeechRecognition] No speech detected:", event.error);
+      } else {
+        console.warn("Speech recognition error:", event.error);
+      }
+    };
+  }
+
+  return {
+    start: () => {
+      transcript = "";
+      recognitionError = null;
+      if (recognition) {
+        try {
+          recognition.start();
+        } catch (e) {
+          recognitionError = "start-failed";
+          console.warn("Recognition start failed or already started:", e);
+        }
+      }
+    },
+    getError: () => recognitionError,
+    stop: () => {
+      return new Promise<string>((resolve) => {
+        if (!recognition) {
+          resolve("");
           return;
         }
+        if (stopPromise) {
+          stopPromise.then(resolve);
+          return;
+        }
+        const pendingStop = new Promise<string>((resolveStopPromise) => {
+          resolveStop = resolveStopPromise;
+        });
+        stopPromise = pendingStop;
+        stopTimeout = setTimeout(finishStop, 2000);
+        try {
+          recognition.stop();
+        } catch {
+          finishStop();
+        }
+        pendingStop.then(resolve);
+      });
+    },
+  };
+}
 
-        const audioBlob = new Blob(chunksRef.current, { type: "audio/webm" });
-        const transcript = speechSessionRef.current ? await speechSessionRef.current.stop() : "";
-        await evaluate(audioBlob, transcript);
-      };
+/**
+ * Accurately evaluate spoken Kannada text against the expected target text
+ */
+export function evaluateKannadaSpeech(
+  spokenText: string,
+  expectedText: string,
+  category: string = "words"
+): SpeechEvalResult {
+  const cleanSpoken = normalizeKannada(spokenText);
+  const cleanExpected = normalizeKannada(expectedText);
 
-      mediaRecorder.start();
-      setIsRecording(true);
-      setResult(null);
-    } catch (err) {
-      console.error("Microphone access denied:", err);
-      toast.error("Microphone access is required to record your voice.");
+  // 1. Check for silence / no speech
+  if (!cleanSpoken || cleanSpoken.length === 0) {
+    return {
+      spokenText: "",
+      accuracyScore: 0,
+      isCorrect: false,
+      feedback: {
+        en: "No speech detected. Please speak clearly into the microphone.",
+        kn: "ಯಾವುದೇ ಧ್ವನಿ ಕೇಳಿಸಲಿಲ್ಲ. ದಯವಿಟ್ಟು ಮೈಕ್ರೊಫೋನ್‌ನಲ್ಲಿ ಸ್ಪಷ್ಟವಾಗಿ ಮಾತನಾಡಿ.",
+      },
+      tips: {
+        en: ["Make sure your microphone is unmuted and working.", "Speak closer to the microphone."],
+        kn: ["ಮೈಕ್ರೊಫೋನ್ ಮ್ಯೂಟ್ ಆಗಿಲ್ಲ ಎಂದು ಖಚಿತಪಡಿಸಿಕೊಳ್ಳಿ.", "ಮೈಕ್ರೊಫೋನ್‌ಗೆ ಹತ್ತಿರವಾಗಿ ಸ್ಪಷ್ಟವಾಗಿ ಮಾತನಾಡಿ."],
+      },
+      wordDiff: [{ word: expectedText, status: "missing" }],
+    };
+  }
+
+  // 2. Exact match
+  if (cleanSpoken === cleanExpected) {
+    return {
+      spokenText,
+      accuracyScore: 100,
+      isCorrect: true,
+      feedback: {
+        en: `Perfect! Pronounced "${expectedText}" with 100% accuracy.`,
+        kn: `ಅತ್ಯುತ್ತಮ! "${expectedText}" ಪದವನ್ನು 100% ನಿಖರತೆಯೊಂದಿಗೆ ಸರಿಯಾಗಿ ಉಚ್ಚರಿಸಿದ್ದೀರಿ.`,
+      },
+      tips: {
+        en: ["Excellent articulation. Keep practicing to maintain fluency."],
+        kn: ["ಸ್ಪಷ್ಟ ಉಚ್ಚಾರಣೆ. ಇದೇ ರೀತಿ ಅಭ್ಯಾಸ ಮುಂದುವರಿಸಿ."],
+      },
+      wordDiff: [{ word: expectedText, status: "correct" }],
+    };
+  }
+
+  // 3. String similarity based on character edit distance
+  const maxLen = Math.max(cleanSpoken.length, cleanExpected.length);
+  const dist = levenshteinDistance(cleanSpoken, cleanExpected);
+  const similarity = Math.max(0, Math.min(100, Math.round((1 - dist / maxLen) * 100)));
+
+  // Word-level diff for sentences or multi-word phrases
+  const expectedWords = cleanExpected.split(" ").filter(Boolean);
+  const spokenWords = cleanSpoken.split(" ").filter(Boolean);
+  const wordDiff: { word: string; status: "correct" | "mispronounced" | "missing" | "extra" }[] = [];
+
+  expectedWords.forEach((expWord, idx) => {
+    const spkWord = spokenWords[idx];
+    if (!spkWord) {
+      wordDiff.push({ word: expWord, status: "missing" });
+    } else if (spkWord === expWord) {
+      wordDiff.push({ word: expWord, status: "correct" });
+    } else {
+      wordDiff.push({ word: expWord, status: "mispronounced" });
     }
-  }, [evaluate]);
+  });
 
-  const stopRecording = useCallback(() => {
-    mediaRecorderRef.current?.stop();
-    setIsRecording(false);
-  }, []);
+  const isCorrect = similarity >= 75;
 
-  if (!exercise) return null;
+  let feedbackEn = "";
+  let feedbackKn = "";
+  const tipsEn: string[] = [];
+  const tipsKn: string[] = [];
 
-  const categoryExercises = getExercisesByCategory(exercise.category);
-  const currentIndex = categoryExercises.findIndex((e) => e.id === exercise.id);
-  const nextExercise = categoryExercises[currentIndex + 1];
-  const isLastInCategory = !nextExercise;
-  const categoryOrder: Array<typeof exercise.category> = ["vowels", "consonants", "words", "sentences"];
-  const catIdx = categoryOrder.indexOf(exercise.category);
-  const nextCategory = categoryOrder[catIdx + 1];
-  const allMastered = isLastInCategory && !nextCategory;
-  const showCompletion = result?.isCorrect && result.accuracyScore >= 70 && isLastInCategory;
+  if (isCorrect) {
+    feedbackEn = `Great job! Heard "${spokenText}" (${similarity}% match to "${expectedText}").`;
+    feedbackKn = `ಉತ್ತಮ ಪ್ರಯತ್ನ! "${spokenText}" ಎಂದು ಕೇಳಿಸಿದೆ (${similarity}% ನಿಖರತೆ).`;
+    tipsEn.push("Keep practicing for even crisper sound clarity.");
+    tipsKn.push("ಇನ್ನಷ್ಟು ಸ್ಪಷ್ಟತೆಗಾಗಿ ಅಭ್ಯಾಸ ಮುಂದುವರಿಸಿ.");
+  } else {
+    feedbackEn = `Heard "${spokenText}" instead of "${expectedText}". (Match: ${similarity}%)`;
+    feedbackKn = `"${expectedText}" ಬದಲಿಗೆ "${spokenText}" ಎಂದು ಕೇಳಿಸಿದೆ. (ನಿಖರತೆ: ${similarity}%)`;
+    tipsEn.push(`Try breaking down the word and saying each syllable slowly.`);
+    tipsKn.push(`ಪದವನ್ನು ಅಕ್ಷರಶಃ ನಿಧಾನವಾಗಿ ಬಿಡಿಸಿ ಉಚ್ಚರಿಸಲು ಪ್ರಯತ್ನಿಸಿ.`);
+  }
 
-  const scoreClass = result
-    ? result.accuracyScore >= 80 ? "score-green" : result.accuracyScore >= 50 ? "score-amber" : "score-red"
-    : "";
-
-  return (
-    <div className="min-h-screen flex flex-col bg-gradient-to-b from-background to-secondary/20">
-      <NavHeader
-        title={t(`cat.${exercise.category}`)}
-        showBack
-        backTo={`/exercises/${exercise.category}`}
-      />
-      <main className="flex-1 container mx-auto px-4 py-8 max-w-lg">
-        <div className="flex justify-end mb-3">
-          <SessionTimer />
-        </div>
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="space-y-6 text-center"
-        >
-          {/* Kannada character display */}
-          <Card className="border-2 border-primary/10 bg-gradient-to-br from-card to-primary/5 shadow-soft">
-            <CardContent className="py-10">
-              <p className="kannada-text">{exercise.kannadaText}</p>
-              <p className="text-muted-foreground mt-3 text-base">
-                <span className="font-semibold text-foreground">{exercise.transliteration}</span>
-                {" — "}
-                {exercise.englishMeaning}
-              </p>
-            </CardContent>
-          </Card>
-
-          {/* Words starting with this letter (vowels & consonants only) */}
-          {(exercise.category === "vowels" || exercise.category === "consonants") &&
-            getLetterWords(exercise.kannadaText).length > 0 && (
-              <Card className="border-2 bg-gradient-to-br from-accent/5 to-card text-left">
-                <CardContent className="p-5 space-y-3">
-                  <h3 className="font-extrabold font-heading text-base flex items-center gap-2">
-                    <Volume2 className="h-4 w-4 text-accent" />
-                    {language === "kn"
-                      ? `"${exercise.kannadaText}" ${t("exercise.wordsStartingWith")}`
-                      : `${t("exercise.wordsStartingWith")} "${exercise.kannadaText}"`}
-                  </h3>
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                    {getLetterWords(exercise.kannadaText).map((w) => (
-                      <button
-                        key={w.kannada}
-                        onClick={() => {
-                          setPracticeWord(w);
-                          setPracticeOpen(true);
-                        }}
-                        className="flex flex-col items-center text-center gap-1 rounded-xl border-2 border-border hover:border-accent/50 bg-background/70 hover:bg-accent/10 p-3 transition active:scale-95"
-                      >
-                        <span className="text-3xl">{w.emoji}</span>
-                        <span className="font-bold text-sm leading-tight">{w.kannada}</span>
-                        <span className="text-[10px] text-muted-foreground leading-tight">
-                          {w.transliteration}
-                        </span>
-                        <span className="text-[10px] text-muted-foreground/70 leading-tight">
-                          {w.english}
-                        </span>
-                        <span className="mt-1 text-[9px] uppercase tracking-wider text-primary font-bold">
-                          {language === "kn" ? "ಅಭ್ಯಾಸ" : "Practice"}
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                </CardContent>
-              </Card>
-            )}
-
-          {/* Recording button */}
-          {!result && !isAnalyzing && (
-            <div>
-              {isRecording ? (
-                <Button
-                  size="lg"
-                  variant="destructive"
-                  className="gap-2 px-10 py-7 rounded-full text-lg animate-pulse-record shadow-lg"
-                  onClick={stopRecording}
-                >
-                  <Square className="h-6 w-6" />
-                  {t("exercise.stop")}
-                </Button>
-              ) : (
-                <Button
-                  size="lg"
-                  className="gap-2 px-10 py-7 rounded-full text-lg shadow-lg bg-gradient-to-r from-primary to-primary/80 hover:opacity-90"
-                  onClick={startRecording}
-                >
-                  <Mic className="h-6 w-6" />
-                  {t("exercise.speak")}
-                </Button>
-              )}
-              {isRecording && (
-                <p className="text-sm text-destructive mt-3 animate-pulse font-medium">
-                  {t("exercise.recording")}
-                </p>
-              )}
-            </div>
-          )}
-
-          {/* Analyzing state */}
-          {isAnalyzing && (
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              className="flex flex-col items-center gap-3 py-8"
-            >
-              <Loader2 className="h-10 w-10 text-primary animate-spin" />
-              <p className="text-muted-foreground">{t("exercise.analyzing")}</p>
-            </motion.div>
-          )}
-
-          {/* Results */}
-          <AnimatePresence>
-            {result && (
-              <motion.div
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0 }}
-                className="space-y-5"
-              >
-                {/* Status banner — celebrates only when truly correct */}
-                {result.isCorrect && result.accuracyScore >= 70 ? (
-                  <motion.div
-                    initial={{ scale: 0 }}
-                    animate={{ scale: 1 }}
-                    transition={{ type: "spring", stiffness: 200 }}
-                    className="bg-success/10 border-2 border-success/30 rounded-xl p-4 flex items-center justify-center gap-2"
-                  >
-                    <Trophy className="h-6 w-6 text-success" />
-                    <span className="font-bold text-success text-lg">{t("exercise.great")}</span>
-                  </motion.div>
-                ) : (
-                  <motion.div
-                    initial={{ scale: 0 }}
-                    animate={{ scale: 1 }}
-                    transition={{ type: "spring", stiffness: 200 }}
-                    className="bg-warning/10 border-2 border-warning/30 rounded-xl p-4 flex items-center justify-center gap-2"
-                  >
-                    <AlertCircle className="h-5 w-5 text-warning" />
-                    <span className="font-semibold text-warning">{t("exercise.tryAgainBanner")}</span>
-                  </motion.div>
-                )}
-
-                {/* Score circle — only show if a real attempt was made */}
-                {result.isCorrect && (
-                  <div className="flex flex-col items-center gap-2">
-                    <div className={`score-circle ${scoreClass}`}>
-                      {result.compositeScore ?? result.accuracyScore}
-                    </div>
-                    {result.band && (
-                      <span
-                        className={`px-3 py-1 rounded-full text-xs font-bold border ${
-                          BAND_TINT[result.band] ?? "bg-muted text-muted-foreground border-border"
-                        }`}
-                      >
-                        {result.band}
-                      </span>
-                    )}
-                    {typeof result.grammarScore === "number" && (
-                      <p className="text-[11px] text-muted-foreground">
-                        Pronunciation {result.accuracyScore} · Grammar {result.grammarScore}
-                      </p>
-                    )}
-                  </div>
-                )}
-
-                {/* Per-word diagnosis (4 categories from IJERT paper) */}
-                {result.wordDiff && result.wordDiff.length > 0 && (
-                  <Card className="border-2 shadow-soft">
-                    <CardContent className="p-4 text-left space-y-3">
-                      <h3 className="font-bold font-heading text-xs uppercase tracking-wider text-muted-foreground">
-                        Word-by-word
-                      </h3>
-                      <div className="flex flex-wrap gap-1.5">
-                        {result.wordDiff.map((w, i) => (
-                          <span
-                            key={i}
-                            className={`px-2 py-1 rounded-md text-sm border font-medium ${WORD_TINT[w.status]}`}
-                            title={w.status}
-                          >
-                            {w.word}
-                          </span>
-                        ))}
-                      </div>
-                      <div className="flex flex-wrap gap-3 text-[10px] text-muted-foreground pt-1">
-                        <span><span className="inline-block w-2 h-2 rounded-full bg-success mr-1" />correct</span>
-                        <span><span className="inline-block w-2 h-2 rounded-full bg-destructive mr-1" />mispronounced</span>
-                        <span><span className="inline-block w-2 h-2 rounded-full bg-warning mr-1" />extra</span>
-                        <span><span className="inline-block w-2 h-2 rounded-full bg-muted-foreground mr-1" />missing</span>
-                      </div>
-                    </CardContent>
-                  </Card>
-                )}
-
-                {/* Grammar issues (sentence category only) */}
-                {result.grammarIssues && result.grammarIssues.length > 0 && (
-                  <Card className="border-2 border-warning/30 shadow-soft">
-                    <CardContent className="p-4 text-left space-y-2">
-                      <h3 className="font-bold font-heading text-xs uppercase tracking-wider text-warning">
-                        Grammar suggestions
-                      </h3>
-                      <ul className="space-y-2 text-sm">
-                        {result.grammarIssues.map((g, i) => (
-                          <li key={i} className="border-l-2 border-warning/40 pl-3">
-                            <p className="text-foreground">{g.message}</p>
-                            {g.suggestion && (
-                              <p className="text-xs text-muted-foreground mt-0.5">
-                                Try: <span className="font-medium text-foreground">{g.suggestion}</span>
-                              </p>
-                            )}
-                          </li>
-                        ))}
-                      </ul>
-                    </CardContent>
-                  </Card>
-                )}
-
-                {/* Feedback */}
-                <Card className="border-2 shadow-soft">
-                  <CardContent className="p-5 text-left space-y-4">
-                    {result.spokenText && (
-                      <div>
-                        <h3 className="font-bold font-heading text-xs uppercase tracking-wider text-muted-foreground mb-1">
-                          {t("exercise.weHeard")}
-                        </h3>
-                        <p className="text-foreground font-medium text-lg">"{result.spokenText}"</p>
-                      </div>
-                    )}
-                    <div>
-                      <h3 className="font-bold font-heading text-xs uppercase tracking-wider text-muted-foreground mb-1">
-                        {t("exercise.feedback")}
-                      </h3>
-                      <p className="text-foreground leading-relaxed">{result.feedback}</p>
-                    </div>
-                    {result.tips?.length > 0 && (
-                      <div>
-                        <h3 className="font-bold font-heading text-xs uppercase tracking-wider text-muted-foreground mb-1">
-                          {t("exercise.tips")}
-                        </h3>
-                        <ul className="space-y-2 text-muted-foreground text-sm">
-                          {result.tips.map((tip, i) => (
-                            <li key={i} className="flex gap-2">
-                              <CheckCircle2 className="h-4 w-4 text-primary flex-shrink-0 mt-0.5" />
-                              <span>{tip}</span>
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-                    )}
-                  </CardContent>
-                </Card>
-
-                {/* Category-complete celebration */}
-                {showCompletion && (
-                  <motion.div
-                    initial={{ scale: 0.9, opacity: 0 }}
-                    animate={{ scale: 1, opacity: 1 }}
-                    className="rounded-2xl border-2 border-success/40 bg-gradient-to-br from-success/15 via-primary/10 to-accent/10 p-5 text-center space-y-2"
-                  >
-                    <Trophy className="h-10 w-10 text-success mx-auto" />
-                    <h3 className="font-extrabold font-heading text-lg">
-                      {allMastered ? t("exercise.allMastered") : t("exercise.categoryComplete")}
-                    </h3>
-                    <p className="text-sm text-muted-foreground">
-                      {allMastered ? t("exercise.allMasteredDesc") : t("exercise.categoryCompleteDesc")}
-                    </p>
-                  </motion.div>
-                )}
-
-                {/* Action buttons */}
-                <div className="flex gap-3 flex-wrap">
-                  <Button
-                    variant="outline"
-                    className="flex-1 gap-2 min-w-[140px]"
-                    size="lg"
-                    onClick={() => setResult(null)}
-                  >
-                    <RotateCcw className="h-4 w-4" />
-                    {t("exercise.tryAgain")}
-                  </Button>
-                  {result.isCorrect && result.accuracyScore >= 70 && nextExercise && (
-                    <Button
-                      className="flex-1 gap-2 bg-gradient-to-r from-success to-success/80 min-w-[140px]"
-                      size="lg"
-                      onClick={() => {
-                        setResult(null);
-                        navigate(`/exercise/${nextExercise.id}`);
-                      }}
-                    >
-                      {t("exercise.next")}
-                      <ArrowRight className="h-4 w-4" />
-                    </Button>
-                  )}
-                  {showCompletion && nextCategory && (
-                    <Button
-                      className="flex-1 gap-2 bg-gradient-to-r from-primary to-accent min-w-[180px]"
-                      size="lg"
-                      onClick={() => navigate(`/exercises/${nextCategory}`)}
-                    >
-                      {t("exercise.nextCategory")}
-                      <ArrowRight className="h-4 w-4" />
-                    </Button>
-                  )}
-                  {showCompletion && allMastered && (
-                    <Button
-                      className="flex-1 gap-2 min-w-[180px]"
-                      size="lg"
-                      onClick={() => navigate("/roadmap")}
-                    >
-                      {t("exercise.backToDashboard")}
-                      <ArrowRight className="h-4 w-4" />
-                    </Button>
-                  )}
-                </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </motion.div>
-      </main>
-      {(exercise.category === "vowels" || exercise.category === "consonants") && (
-        <LetterWordPractice
-          word={practiceWord}
-          category={exercise.category}
-          sessionId={sessionId}
-          open={practiceOpen}
-          onOpenChange={setPracticeOpen}
-        />
-      )}
-    </div>
-  );
+  return {
+    spokenText,
+    accuracyScore: similarity,
+    isCorrect,
+    feedback: { en: feedbackEn, kn: feedbackKn },
+    tips: { en: tipsEn, kn: tipsKn },
+    wordDiff,
+  };
 }

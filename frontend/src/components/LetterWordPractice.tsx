@@ -14,6 +14,8 @@ import type { LetterWord } from "@/data/letterWords";
 import {
   createKannadaSpeechSession,
   evaluateKannadaSpeech,
+  getSpeechRecognitionErrorMessage,
+  isSpeechRecognitionSupported,
 } from "@/lib/kannadaSpeechRecognition";
 
 interface Props {
@@ -119,6 +121,11 @@ export function LetterWordPractice({ word, category, sessionId, open, onOpenChan
   );
 
   const startRecording = useCallback(async () => {
+    if (!isSpeechRecognitionSupported()) {
+      toast.error(getSpeechRecognitionErrorMessage("unsupported", language));
+      return;
+    }
+
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: {
@@ -139,16 +146,25 @@ export function LetterWordPractice({ word, category, sessionId, open, onOpenChan
 
       rec.ondataavailable = (e) => e.data.size > 0 && chunksRef.current.push(e.data);
       rec.onstop = async () => {
-        stream.getTracks().forEach((t) => t.stop());
+        const speechSession = speechSessionRef.current;
+        const transcriptPromise = speechSession ? speechSession.stop() : Promise.resolve("");
 
         // Reject recordings shorter than 600ms (accidental taps / noise bursts)
         const duration = Date.now() - recordingStart;
         if (duration < 600) {
+          await transcriptPromise;
+          stream.getTracks().forEach((t) => t.stop());
           toast.warning("Recording too short — please speak clearly after tapping.");
           return;
         }
 
-        const transcript = speechSessionRef.current ? await speechSessionRef.current.stop() : "";
+        const transcript = await transcriptPromise;
+        stream.getTracks().forEach((t) => t.stop());
+        if (!transcript) {
+          toast.error(
+            getSpeechRecognitionErrorMessage(speechSession?.getError() ?? "no-speech", language)
+          );
+        }
         await evaluate(transcript);
       };
       rec.start();
@@ -157,7 +173,7 @@ export function LetterWordPractice({ word, category, sessionId, open, onOpenChan
     } catch {
       toast.error("Microphone access required.");
     }
-  }, [evaluate]);
+  }, [evaluate, language]);
 
   const stopRecording = useCallback(() => {
     recorderRef.current?.stop();
